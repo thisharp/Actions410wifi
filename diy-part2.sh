@@ -51,14 +51,8 @@ patch -p1 --forward < "$GITHUB_WORKSPACE/scripts/msm89xx/patches/006-pulseaudio-
 cd "$GITHUB_WORKSPACE/openwrt" || exit 1
 
 PKGS=(
-  "luci-app-openvpn"
+  "luci-proto-openvpn"
   "openvpn-openssl"
-  "luci-i18n-openvpn-zh-cn"
-  "kmod-udptunnel4"
-  "kmod-udptunnel6"
-  "kmod-crypto-aead"
-  "kmod-crypto-gcm"
-  "kmod-crypto-chacha20poly1305"
 )
 
 for pkg in "${PKGS[@]}"; do
