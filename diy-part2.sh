@@ -44,3 +44,50 @@ patch -p1 --forward < "$GITHUB_WORKSPACE/scripts/msm89xx/patches/006-pulseaudio-
 	echo "::error::006 pulseaudio-tools libpulse depends patch failed"
 	exit 1
 }
+
+# =========================================================
+# 清理旧配置并启用 OpenVPN 及 DCO 加速支持
+# =========================================================
+cd "$GITHUB_WORKSPACE/openwrt" || exit 1
+
+PKGS=(
+  "luci-app-openvpn"
+  "openvpn-openssl"
+  "luci-i18n-openvpn-zh-cn"
+  "kmod-udptunnel4"
+  "kmod-udptunnel6"
+  "kmod-crypto-aead"
+  "kmod-crypto-gcm"
+  "kmod-crypto-chacha20poly1305"
+)
+
+for pkg in "${PKGS[@]}"; do
+  sed -i "/CONFIG_PACKAGE_${pkg}[= ]/d" .config
+  echo "CONFIG_PACKAGE_${pkg}=y" >> .config
+done
+
+# 去掉多余的 passwall1 残留选项
+sed -i '/CONFIG_PACKAGE_luci-app-passwall_/d' .config
+
+# 1. 彻底清理第三方 feeds 及 feeds/packages 中残缺的 ovpn-dco，还原干净状态
+rm -rf feeds/kenzo/ovpn-dco* package/feeds/kenzo/ovpn-dco*
+rm -rf feeds/small/ovpn-dco* package/feeds/small/ovpn-dco*
+rm -rf feeds/packages/kernel/ovpn-dco* package/feeds/packages/ovpn-dco*
+
+# 2. 自动判断主源码树或内核是否已提供 ovpn-dco / 原生 ovpn
+if [ -d "package/kernel/ovpn-dco" ]; then
+  echo ">>> 检测到主仓库自带 package/kernel/ovpn-dco，直接启用 kmod-ovpn-dco"
+  sed -i "/CONFIG_PACKAGE_kmod-ovpn-dco[= ]/d" .config
+  echo "CONFIG_PACKAGE_kmod-ovpn-dco=y" >> .config
+else
+  echo ">>> 未发现独立 ovpn-dco 包，启用 Linux 7.3 内核主线原生 CONFIG_OVPN"
+  sed -i "/CONFIG_KERNEL_OVPN[= ]/d" .config
+  echo "CONFIG_KERNEL_OVPN=y" >> .config
+  # 若内核配置模板中存在该选项，一并开启模块编译
+  for cfg in target/linux/msm89xx/config-* target/linux/generic/config-*; do
+    if [ -f "$cfg" ]; then
+      sed -i '/CONFIG_OVPN[= ]/d' "$cfg"
+      echo "CONFIG_OVPN=m" >> "$cfg"
+    fi
+  done
+fi
