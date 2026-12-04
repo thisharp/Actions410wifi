@@ -1,0 +1,119 @@
+name: Test_openvpn_8916
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: test-openvpn-8916
+  cancel-in-progress: false
+
+env:
+  BASE_CONFIG: config/jz02v10.config
+  REPO_URL: https://github.com/immortalwrt/immortalwrt
+  REPO_BRANCH: master
+  FEEDS_CONF: feeds.conf.default
+  DIY_P1_SH: diy-part1.sh
+  DIY_P2_SH: diy-part2.sh
+  TZ: Asia/Shanghai
+
+jobs:
+  build-openvpn:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Initialize build log
+        run: |
+          : > "$GITHUB_WORKSPACE/openvpn-build.log"
+          sudo chmod 777 /mnt
+
+      - name: Install build dependencies
+        timeout-minutes: 20
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update
+          DEPS=$(curl -fsSL --retry 2 --max-time 30 \
+            https://raw.githubusercontent.com/xuxin1955/depend_ubuntu2204_openwrt/refs/heads/main/depend_ubuntu2204_openwrt)
+          sudo apt-get install -y --no-install-recommends $DEPS
+          python3 -m pip install --upgrade pip setuptools wheel
+          python3 -m pip install Unidecode
+          sudo timedatectl set-timezone "$TZ"
+
+      - name: Clone ImmortalWrt source
+        working-directory: /mnt
+        run: |
+          git clone "$REPO_URL" -b "$REPO_BRANCH" openwrt
+          ln -s /mnt/openwrt "$GITHUB_WORKSPACE/openwrt"
+          git -C /mnt/openwrt log -1 --oneline
+
+      - name: Apply custom feeds and DIY part 1
+        run: |
+          if [ -e "$FEEDS_CONF" ]; then
+            mv "$FEEDS_CONF" openwrt/feeds.conf.default
+          fi
+          chmod +x "$DIY_P1_SH"
+          cd openwrt
+          "$GITHUB_WORKSPACE/$DIY_P1_SH"
+
+      - name: Update and install feeds
+        working-directory: openwrt
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a -f
+
+      - name: Apply base config and DIY part 2
+        run: |
+          cp "$BASE_CONFIG" openwrt/.config
+          chmod +x "$DIY_P2_SH"
+          cd openwrt
+          "$GITHUB_WORKSPACE/$DIY_P2_SH"
+
+      - name: Configure OpenVPN packages
+        working-directory: openwrt
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          sed -i '/^CONFIG_PACKAGE_luci-app-openvpn=/d' .config
+          sed -i '/^CONFIG_PACKAGE_luci-proto-openvpn=/d' .config
+          sed -i '/^CONFIG_PACKAGE_openvpn-[a-z]*=/d' .config
+          sed -i '/^CONFIG_PACKAGE_kmod-ovpn/d' .config
+          sed -i '/^CONFIG_KERNEL_OVPN=/d' .config
+          sed -i '/^CONFIG_OVPN=/d' .config
+
+          echo 'CONFIG_PACKAGE_openvpn-openssl=y' >> .config
+          echo 'CONFIG_PACKAGE_luci-proto-openvpn=y' >> .config
+          echo 'CONFIG_PACKAGE_kmod-tun=y' >> .config
+
+          make defconfig V=s
+
+          echo '===== OpenVPN resolved config ====='
+          grep -E '^(CONFIG_PACKAGE_(openvpn-openssl|luci-proto-openvpn|kmod-tun)|CONFIG_KERNEL_OVPN)' .config || true
+
+          grep -q '^CONFIG_PACKAGE_openvpn-openssl=y$' .config
+          grep -q '^CONFIG_PACKAGE_luci-proto-openvpn=y$' .config
+
+      - name: Compile OpenVPN and LuCI protocol
+        working-directory: openwrt
+        shell: bash
+        run: |
+          set -o pipefail
+          make package/feeds/packages/openvpn/compile -j"$(nproc)" V=s 2>&1 \
+            | tee "$GITHUB_WORKSPACE/openvpn-build.log"
+          make package/feeds/luci/luci-proto-openvpn/compile -j"$(nproc)" V=s 2>&1 \
+            | tee -a "$GITHUB_WORKSPACE/openvpn-build.log"
+
+      - name: Upload OpenVPN build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openvpn-8916-build-log
+          path: openvpn-build.log
+          if-no-files-found: warn
+          retention-days: 14
