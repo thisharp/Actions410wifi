@@ -61,13 +61,11 @@ jobs:
           cd openwrt
           "$GITHUB_WORKSPACE/$DIY_P1_SH"
 
-      - name: Update feeds
+      - name: Update and install feeds
         working-directory: openwrt
-        run: ./scripts/feeds update -a
-
-      - name: Install feeds
-        working-directory: openwrt
-        run: ./scripts/feeds install -a -f
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a -f
 
       - name: Apply base config and DIY part 2
         run: |
@@ -76,31 +74,40 @@ jobs:
           cd openwrt
           "$GITHUB_WORKSPACE/$DIY_P2_SH"
 
-      - name: Configure OpenWrt
+      - name: Configure OpenVPN packages
         working-directory: openwrt
+        shell: bash
         run: |
-          make defconfig V=s
-          echo "===== OpenVPN-related config ====="
-          grep -E '^(CONFIG_PACKAGE_(openvpn|luci-proto-openvpn)|CONFIG_KERNEL_OVPN)' .config || true
-          grep -q '^CONFIG_PACKAGE_openvpn-openssl=y$' .config || {
-            echo "::error::openvpn-openssl is not enabled in the resolved config"
-            exit 1
-          }
-      - name: Compile OpenVPN packages only
-        run: |
-          cd openwrt
-          grep -E '^(CONFIG_PACKAGE_(luci-proto-openvpn|openvpn-openssl))=' .config
+          set -euo pipefail
 
-          make package/feeds/packages/openvpn-openssl/compile -j$(nproc) V=s
-          make package/feeds/luci/luci-proto-openvpn/compile -j$(nproc) V=s
-      shell: bash
-      - name: Compile OpenVPN with verbose logging
+          sed -i '/^CONFIG_PACKAGE_luci-app-openvpn=/d' .config
+          sed -i '/^CONFIG_PACKAGE_luci-proto-openvpn=/d' .config
+          sed -i '/^CONFIG_PACKAGE_openvpn-[a-z]*=/d' .config
+          sed -i '/^CONFIG_PACKAGE_kmod-ovpn/d' .config
+          sed -i '/^CONFIG_KERNEL_OVPN=/d' .config
+          sed -i '/^CONFIG_OVPN=/d' .config
+
+          echo 'CONFIG_PACKAGE_openvpn-openssl=y' >> .config
+          echo 'CONFIG_PACKAGE_luci-proto-openvpn=y' >> .config
+          echo 'CONFIG_PACKAGE_kmod-tun=y' >> .config
+
+          make defconfig V=s
+
+          echo '===== OpenVPN resolved config ====='
+          grep -E '^(CONFIG_PACKAGE_(openvpn-openssl|luci-proto-openvpn|kmod-tun)|CONFIG_KERNEL_OVPN)' .config || true
+
+          grep -q '^CONFIG_PACKAGE_openvpn-openssl=y$' .config
+          grep -q '^CONFIG_PACKAGE_luci-proto-openvpn=y$' .config
+
+      - name: Compile OpenVPN and LuCI protocol
         working-directory: openwrt
         shell: bash
         run: |
           set -o pipefail
-          make package/network/services/openvpn/compile V=s 2>&1 \
+          make package/feeds/packages/openvpn/compile -j"$(nproc)" V=s 2>&1 \
             | tee "$GITHUB_WORKSPACE/openvpn-build.log"
+          make package/feeds/luci/luci-proto-openvpn/compile -j"$(nproc)" V=s 2>&1 \
+            | tee -a "$GITHUB_WORKSPACE/openvpn-build.log"
 
       - name: Upload OpenVPN build log
         if: always()
