@@ -207,6 +207,21 @@ jobs:
             exit 1
           }
 
+      - name: Compile MSM8916 kernel
+        working-directory: openwrt
+        shell: bash
+        run: |
+          make target/linux/compile -j"$(nproc)" V=s > "$GITHUB_WORKSPACE/logs/kernel.log" 2>&1
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error::MSM8916 kernel compile failed; filtered diagnostics follow"
+            matches=$(grep -nEi -C 6 'error|fatal|failed|no such file|undefined reference|make\[[0-9]+\].*\*\*\*' "$GITHUB_WORKSPACE/logs/kernel.log" | tail -n 320)
+            if [ -n "$matches" ]; then printf '%s\n' "$matches"; else tail -n 180 "$GITHUB_WORKSPACE/logs/kernel.log"; fi
+            exit "$status"
+          fi
+          test -f build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/linux-7.3.7/modules.builtin
+          echo "MSM8916 kernel compiled successfully."
+
       - name: Compile OpenVPN package
         working-directory: openwrt
         shell: bash
@@ -237,7 +252,7 @@ jobs:
 
       - name: Upload full build logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: openvpn-8916-full-build-logs
           path: logs/*.log
