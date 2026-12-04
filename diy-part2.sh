@@ -16,6 +16,7 @@ sed -i 's/^\(\s*option network_timeout\s*\)[0-9]*/\1120/' package/network/servic
 # 北大源
 cp -r "$GITHUB_WORKSPACE/scripts/files-8916" "$GITHUB_WORKSPACE/openwrt/files"
 
+
 # 压制 GCC 14 类型错误 / dtc 参数（独立补丁）
 [ -f include/toplevel.mk ] || cd "$GITHUB_WORKSPACE/openwrt" || exit 1
 patch -p1 --forward < "$GITHUB_WORKSPACE/scripts/msm89xx/patches/001-libnftnl-no-error-incompatible-pointer-types.patch" || {
@@ -34,7 +35,9 @@ patch -p1 --forward < "$GITHUB_WORKSPACE/scripts/msm89xx/patches/003-pulseaudio-
 }
 
 cp "$GITHUB_WORKSPACE/scripts/msm89xx/patches/300-bluez-main-conf-secure-connections-off.patch" "$GITHUB_WORKSPACE/openwrt/feeds/packages/utils/bluez/patches/300-bluez-main-conf-secure-connections-off.patch"
+
 cp "$GITHUB_WORKSPACE/scripts/msm89xx/patches/005-pulseaudio-system-pa-auth-anonymous.patch" "$GITHUB_WORKSPACE/openwrt/feeds/packages/sound/pulseaudio/patches/005-pulseaudio-system-pa-auth-anonymous.patch"
+
 cp "$GITHUB_WORKSPACE/scripts/msm89xx/patches/007-pulseaudio-system-pa-disable-module-detect.patch" "$GITHUB_WORKSPACE/openwrt/feeds/packages/sound/pulseaudio/patches/007-pulseaudio-system-pa-disable-module-detect.patch"
 
 patch -p1 --forward < "$GITHUB_WORKSPACE/scripts/msm89xx/patches/006-pulseaudio-tools-add-libpulse-depends.patch" || {
@@ -43,34 +46,52 @@ patch -p1 --forward < "$GITHUB_WORKSPACE/scripts/msm89xx/patches/006-pulseaudio-
 }
 
 # =========================================================
-# 启用普通 OpenVPN 和 LuCI 协议包（不启用 DCO）
+# 清理旧配置并启用 OpenVPN、LuCI 协议包及 DCO 加速支持
 # =========================================================
 cd "$GITHUB_WORKSPACE/openwrt" || exit 1
 
-for pkg in \
-  luci-app-openvpn \
-  luci-proto-openvpn \
-  openvpn-mbedtls \
-  openvpn-openssl \
-  openvpn-wolfssl \
-  kmod-ovpn-dco \
-  kmod-ovpn-backports; do
+PKGS=(
+  "luci-proto-openvpn"
+  "openvpn-openssl"
+  "luci-i18n-openvpn-zh-cn"
+  "kmod-udptunnel4"
+  "kmod-udptunnel6"
+  "kmod-crypto-aead"
+  "kmod-crypto-gcm"
+  "kmod-crypto-chacha20poly1305"
+)
+
+for pkg in "${PKGS[@]}"; do
   sed -i "/^CONFIG_PACKAGE_${pkg}[= ]/d" .config
+  echo "CONFIG_PACKAGE_${pkg}=y" >> .config
 done
 
-# 只启用 OpenSSL 版本，避免 OpenVPN 多个加密变体冲突
-cat >> .config <<'EOF'
-CONFIG_PACKAGE_luci-proto-openvpn=y
-CONFIG_PACKAGE_openvpn-openssl=y
-CONFIG_PACKAGE_kmod-tun=y
-EOF
+# 清理旧版 LuCI OpenVPN 应用残留
+sed -i '/^CONFIG_PACKAGE_luci-app-openvpn[= ]/d' .config
 
-# 移除所有 DCO 内核配置，保持普通 OpenVPN 测试结果干净
-sed -i '/^CONFIG_KERNEL_OVPN=/d' .config
-sed -i '/^CONFIG_OVPN=/d' .config
-sed -i '/^CONFIG_PACKAGE_kmod-ovpn/d' .config
+# 去掉多余的 passwall 残留选项
+sed -i '/^CONFIG_PACKAGE_luci-app-passwall_/d' .config
 
-for cfg in target/linux/msm89xx/config-* target/linux/generic/config-*; do
-  [ -f "$cfg" ] || continue
-  sed -i '/^CONFIG_OVPN=/d' "$cfg"
-done
+# 清理第三方 feeds 中残缺的 ovpn-dco，避免重复包冲突
+rm -rf feeds/kenzo/ovpn-dco* package/feeds/kenzo/ovpn-dco*
+rm -rf feeds/small/ovpn-dco* package/feeds/small/ovpn-dco*
+rm -rf feeds/packages/kernel/ovpn-dco* package/feeds/packages/ovpn-dco*
+
+# 如果主源码树提供 ovpn-dco，则启用包模块；否则启用 Linux 7.3 主线 OVPN
+if [ -d "package/kernel/ovpn-dco" ]; then
+  echo ">>> 检测到主仓库自带 package/kernel/ovpn-dco，启用 kmod-ovpn-dco"
+  sed -i '/^CONFIG_PACKAGE_kmod-ovpn-dco[= ]/d' .config
+  echo "CONFIG_PACKAGE_kmod-ovpn-dco=y" >> .config
+else
+  echo ">>> 未发现独立 ovpn-dco 包，启用 Linux 7.3 主线 CONFIG_OVPN"
+  sed -i '/^CONFIG_KERNEL_OVPN[= ]/d' .config
+  sed -i '/^CONFIG_OVPN[= ]/d' .config
+  echo "CONFIG_OVPN=m" >> .config
+
+  for cfg in target/linux/msm89xx/config-* target/linux/generic/config-*; do
+    if [ -f "$cfg" ]; then
+      sed -i '/^CONFIG_OVPN[= ]/d' "$cfg"
+      echo "CONFIG_OVPN=m" >> "$cfg"
+    fi
+  done
+fi
