@@ -71,7 +71,7 @@ jobs:
       run: |
         sudo -E apt-get -y update
         DEPS=$(curl -fsSL --retry 2 --max-time 30 https://raw.githubusercontent.com/xuxin1955/depend_ubuntu2204_openwrt/refs/heads/main/depend_ubuntu2204_openwrt)
-        sudo -E apt-get -y install --no-install-recommends $DEPS
+        sudo -E apt-get -y install --no-install-recommends $DEPS >/dev/null
         echo "status=success" >> "$GITHUB_OUTPUT"
         
     - name: mkbootimg build
@@ -79,8 +79,8 @@ jobs:
         DEB="$GITHUB_WORKSPACE/scripts/mkbootimg_34.0.5-12build1_all.deb"
         if [ -f "$DEB" ]; then
           sudo dpkg -i "$DEB"
-          sudo apt-get install -f -y
-          mkbootimg --help || true
+          sudo apt-get install -f -qq -y >/dev/null
+          mkbootimg --help  >/dev/null|| true
         else
           echo "::warning::$DEB 不存在，跳过 mkbootimg"
         fi
@@ -116,7 +116,7 @@ jobs:
     - name: Update feeds
       run: |
         cd openwrt
-        ./scripts/feeds update -a
+        ./scripts/feeds update -a >/dev/null
 
         echo "📌 Local packages feed:"
         git -C feeds/packages log -1 --format="%H %ci %s"
