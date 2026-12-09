@@ -1,0 +1,30 @@
+name: 提取设备树 DTS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@main
+
+      - name: 提取并反编译 DTB 为 DTS
+        run: |
+          sudo apt-get update && sudo apt-get install -y device-tree-compiler python3-pip
+          pip3 install --break-system-packages extract-dtb
+          mkdir -p out_dts
+          # 如果你传在根目录就写 boot.img，传在 temp 文件夹就写 temp/boot.img
+          extract-dtb boot.img -o out_dts/
+          for f in out_dts/*.dtb; do
+            [ -e "$f" ] || continue
+            dtc -I dtb -O dts -o "${f%.dtb}.dts" "$f"
+          done
+          ls -la out_dts/
+
+      - name: 上传提取结果
+        uses: actions/upload-artifact@main
+        with:
+          name: jz03v20-dts-files
+          path: out_dts/
