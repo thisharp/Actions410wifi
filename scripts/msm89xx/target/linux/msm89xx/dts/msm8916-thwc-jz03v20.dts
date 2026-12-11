@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+/dts-v1/;
+
+#include "msm8916-ufi.dtsi"
+
+/ {
+	model = "JZ03 V20 4G Modem Stick";
+	compatible = "thwc,jz03v20", "qcom,msm8916";
+};
