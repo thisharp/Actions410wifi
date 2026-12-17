@@ -102,9 +102,10 @@ NTC=$(printf '%s\n' "$TC" | grep -c .)
 NATH=$(printf '%s\n' "$ATH" | grep -c .)
 echo "== target/linux: $NH hack + $NTP patches; toolchain: $NTC; ath: $NATH"
 check_count hack-7.3 2 "$NH"
-check_count patches-7.3 16 "$NTP"
+K73_EXTRA=$(printf '%s\n' "$TP" | grep -cE '/100[0-4]-')
+check_count patches-7.3 $((16 + K73_EXTRA)) "$NTP"
 check_count toolchain 1 "$NTC"
-check_count ath 5 "$NATH"
+check_count ath 12 "$NATH"
 
 mkdir -p "$WORK/t1"
 tar -xf "$TARBALL" -C "$WORK/t1" || { echo "::error::extract failed" >&2; exit 2; }
@@ -264,7 +265,6 @@ else
 	mkdir -p "$WORK/aic8800"
 	tar --zstd -xf "$AIC_TARP" -C "$WORK/aic8800" || { echo "::error::aic8800 tarball extract failed" >&2; fail=$((fail+1)); }
 	AIC_TREE=$(find "$WORK/aic8800" -mindepth 1 -maxdepth 1 -type d | head -1)
-	# 090 补丁基准是 020-wireless-6.16.patch 打完后的行号(1643)，必须按构建顺序先打 010~080 再打 090
 	AIC_BASE=$(ls "$OW/package/kernel/aic8800/patches"/0*.patch 2>/dev/null | grep -v '090-linux7-fix-in_irq.patch' | sort)
 	apply_group "$AIC_TREE" $AIC_BASE
 	apply_group "$AIC_TREE" "$AIC_PATCH"
@@ -340,5 +340,77 @@ if [ "$land_fail" -gt 0 ]; then
 	echo "::error::$land_fail kernel patch landing check(s) failed on linux-$KVER. 补丁逻辑未完整落地，已阻断编译。"
 	exit 1
 fi
+
+check_ath_landing() {
+	local sym="$1" file="$2" label="$3"
+	if [ ! -f "$T3/$file" ]; then
+		echo "::error::$label landing check: missing file $file"
+		return 1
+	fi
+	if ! grep -qF -- "$sym" "$T3/$file" 2>/dev/null; then
+		echo "::error::$label landing check: missing '$sym' in $file"
+		return 1
+	fi
+	return 0
+}
+
+echo "== wcn36xx ath patch landing check"
+ath_land_fail=0
+check_ath_landing 'scan_timeout_work'   'drivers/net/wireless/ath/wcn36xx/main.c' '97-scan-timeout'      || ath_land_fail=$((ath_land_fail+1))
+check_ath_landing '!wcn->scan_req'      'drivers/net/wireless/ath/wcn36xx/smd.c'  '98-drop-scan-ind'     || ath_land_fail=$((ath_land_fail+1))
+check_ath_landing 'DELETE_BSS_TRIES'      'drivers/net/wireless/ath/wcn36xx/smd.c'  '99-retry-delete-bss'      || ath_land_fail=$((ath_land_fail+1))
+check_ath_landing 'DEL_STA_SELF_TRIES'    'drivers/net/wireless/ath/wcn36xx/smd.c'  '99-retry-del-sta-self'    || ath_land_fail=$((ath_land_fail+1))
+check_ath_landing 'RMV_STAKEY_TRIES'      'drivers/net/wireless/ath/wcn36xx/smd.c'  '99-retry-remove-stakey'   || ath_land_fail=$((ath_land_fail+1))
+check_ath_landing 'flushing stale scan'   'net/wireless/core.c'                     '100-flush-stale-scan'     || ath_land_fail=$((ath_land_fail+1))
+check_ath_landing 'dpu_ne = 1'         'drivers/net/wireless/ath/wcn36xx/txrx.c' '101-ampdu-latch'      || ath_land_fail=$((ath_land_fail+1))
+check_ath_landing 'ieee80211_has_protected' 'drivers/net/wireless/ath/wcn36xx/txrx.c' '102-rx-decryption-flags' || ath_land_fail=$((ath_land_fail+1))
+check_ath_landing 'fw_dead'          'drivers/net/wireless/ath/wcn36xx/smd.c'   '99z-dead-fw-remove'   || ath_land_fail=$((ath_land_fail+1))
+if ls "$SCRIPTS/target/linux/msm89xx/patches-7.3"/100[0-4]-*.patch >/dev/null 2>&1; then
+	check_landing 'scan_timeout_work'   'drivers/net/wireless/ath/wcn36xx/main.c' || ath_land_fail=$((ath_land_fail+1))
+	check_landing '!wcn->scan_req'      'drivers/net/wireless/ath/wcn36xx/smd.c'  || ath_land_fail=$((ath_land_fail+1))
+	check_landing 'DELETE_BSS_TRIES'    'drivers/net/wireless/ath/wcn36xx/smd.c'  || ath_land_fail=$((ath_land_fail+1))
+	check_landing 'flushing stale scan' 'net/wireless/core.c'                     || ath_land_fail=$((ath_land_fail+1))
+	check_landing 'dpu_ne = 1'         'drivers/net/wireless/ath/wcn36xx/txrx.c' || ath_land_fail=$((ath_land_fail+1))
+fi
+if [ "$ath_land_fail" -gt 0 ]; then
+	echo "::error::$ath_land_fail wcn36xx patch landing check(s) failed, blocked"
+	exit 1
+fi
+echo "== wcn36xx ath landing check OK"
+
 echo "== landing check OK"
+
+echo "== country CN landing check"
+CN_UC="$OW/package/network/config/wifi-scripts/files/lib/wifi/mac80211.uc"
+CN_SH="$OW/package/network/config/wifi-scripts/files-ucode/lib/netifd/wireless/mac80211.sh"
+CN_FAIL=0
+CN_UC_N=$(grep -cF "set \${s}.country='CN'" "$CN_UC" 2>/dev/null || echo 0)
+CN_SH_N=$(grep -cF "config.country_code = 'CN'" "$CN_SH" 2>/dev/null || echo 0)
+if [ "$CN_UC_N" -eq 1 ]; then
+	echo "  [OK]   mac80211.uc: country CN landed once"
+elif [ "$CN_UC_N" -eq 0 ]; then
+	echo "  [FAIL] mac80211.uc: country CN not landed"
+	echo "::error::country CN not landed in mac80211.uc; diy-part2.sh sed target drifted on current master"
+	CN_FAIL=$((CN_FAIL+1))
+else
+	echo "  [FAIL] mac80211.uc: country CN landed $CN_UC_N times (expected 1)"
+	echo "::error::country CN duplicated $CN_UC_N times in mac80211.uc, check upstream drift"
+	CN_FAIL=$((CN_FAIL+1))
+fi
+if [ "$CN_SH_N" -eq 1 ]; then
+	echo "  [OK]   mac80211.sh: country_code CN landed once"
+elif [ "$CN_SH_N" -eq 0 ]; then
+	echo "  [FAIL] mac80211.sh: country_code CN not landed"
+	echo "::error::country CN not landed in mac80211.sh; diy-part2.sh target drifted on current master"
+	CN_FAIL=$((CN_FAIL+1))
+else
+	echo "  [FAIL] mac80211.sh: country_code CN landed $CN_SH_N times (expected 1)"
+	echo "::error::country CN duplicated $CN_SH_N times in mac80211.sh, check upstream drift"
+	CN_FAIL=$((CN_FAIL+1))
+fi
+if [ "$CN_FAIL" -gt 0 ]; then
+	echo "::error::$CN_FAIL country CN landing check(s) failed, blocked"
+	exit 1
+fi
+echo "== country CN landing check OK"
 exit 0
