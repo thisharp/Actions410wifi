@@ -1,4 +1,4 @@
-name: Build_imm_8916
+name: Build_imm__8916
 
 on:
   schedule:
@@ -158,10 +158,11 @@ jobs:
       uses: WarpBuilds/action-debugger@master
       if: ${{ inputs.ssh || contains(github.event.action, 'ssh') }}
 
-    - name: make defconfig
+    - name: make defconfig-
       run: |
         cd openwrt
         make defconfig V=s
+        
 
     - name: 查看 openwrt 目录
       run: |
