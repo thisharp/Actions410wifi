@@ -120,6 +120,17 @@ define Device/openstick-jz02v10
 endef
 TARGET_DEVICES += openstick-jz02v10
 
+define Device/openstick-jz03v20
+  $(Device/msm8916)
+  DEVICE_VENDOR := Zhihe
+  DEVICE_MODEL := OpenStick JZ03V20
+  DEVICE_DTS := msm8916-thwc-jz03v20
+  DEVICE_DTS_DIR := ../dts
+  SUPPORTED_DEVICES := thwc,jz03v20 openstick-jz03v20
+  DEVICE_PACKAGES := openstick-tweaks wpad-mesh-openssl
+endef
+TARGET_DEVICES += openstick-jz03v20
+
 define Device/openstick-sp970v11
   $(Device/msm8916)
   DEVICE_VENDOR := GeXing
