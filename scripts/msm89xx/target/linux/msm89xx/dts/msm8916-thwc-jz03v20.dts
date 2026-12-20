@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+/dts-v1/;
+
+#include "msm8916-ufi.dtsi"
+
+/ {
+	model = "JZ03 V20 4G Modem Stick";
+	compatible = "thwc,jz03v20", "qcom,msm8916";
+
+	leds: leds {
+		dualsim_switch {
+			label = "dualsim:switch";
+			gpios = <&tlmm 21 GPIO_ACTIVE_HIGH>;
+			default-state = "off";
+		};
+
+		dualsim_hotdet {
+			label = "dualsim:hotdet";
+			gpios = <&tlmm 20 GPIO_ACTIVE_HIGH>;
+			default-state = "off";
+		};
+	};
+};
+
+&button_restart {
+	gpios = <&tlmm 8 GPIO_ACTIVE_LOW>;
+};
+
+&led_r {
+	gpios = <&tlmm 6 GPIO_ACTIVE_HIGH>;
+};
+
+&led_g {
+	gpios = <&tlmm 7 GPIO_ACTIVE_HIGH>;
+};
+
+&led_b {
+	status = "disabled";
+};
+
+&mpss {
+	pinctrl-0 = <&sim_ctrl_default>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&button_default {
+	pins = "gpio8";
+	bias-pull-up;
+};
+
+&gpio_leds_default {
+	pins = "gpio6", "gpio7", "gpio20", "gpio21";
+};
+
+&tlmm {
+	sim_ctrl_default: sim-ctrl-default-state {
+		dualsim-switch-pins {
+			pins = "gpio21";
+			bias-disable;
+			output-low;
+		};
+
+		dualsim-hotdet-pins {
+			pins = "gpio20";
+			bias-disable;
+			input-enable;
+		};
+	};
+};
