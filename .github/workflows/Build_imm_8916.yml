@@ -158,10 +158,11 @@ jobs:
       uses: WarpBuilds/action-debugger@master
       if: ${{ inputs.ssh || contains(github.event.action, 'ssh') }}
 
-    - name: make defconfig
+    - name: make defconfig-
       run: |
         cd openwrt
         make defconfig V=s
+        
 
     - name: 查看 openwrt 目录
       run: |
@@ -463,7 +464,7 @@ jobs:
       with:
         tag: ${{ steps.tag.outputs.release_tag }}
         name: ${{ steps.tag.outputs.release_name }}
-        commit: ${{ github.sha }}
+        commit: ${{ github.ref_name }}
         bodyFile: release.txt
         artifacts: ${{ env.FIRMWARE }}/*
         allowUpdates: true

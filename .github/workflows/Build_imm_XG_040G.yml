@@ -16,7 +16,6 @@ on:
         type: boolean
 
 env:
-  FEEDS_CONF: feeds.conf.default
   DIY_P4_SH: diy-part4.sh
   UPLOAD_FIRMWARE: true
   UPLOAD_RELEASE: true
@@ -111,7 +110,6 @@ jobs:
 
     - name: DIY_P4
       run: |
-        [ -e $FEEDS_CONF ] && mv $FEEDS_CONF openwrt/feeds.conf.default
         chmod +x $DIY_P4_SH
         cd openwrt
         $GITHUB_WORKSPACE/$DIY_P4_SH
@@ -232,7 +230,7 @@ jobs:
       env:
         MIRROR: https://gh-proxy.com/
       run: |
-        TAG="$(date +%Y.%m.%d-%H%M)"
+        TAG="XG-040G-$(date +%Y.%m.%d-%H%M)"
         echo "release_tag=$TAG" >> $GITHUB_OUTPUT
         echo "release_name=$TAG" >> $GITHUB_OUTPUT
         MIRROR="${MIRROR:-https://gh-proxy.com/}"
@@ -271,19 +269,13 @@ jobs:
           echo "- kmod-airoha-xpon / kmod-airoha-pon-frontend（xPON + 光前端驱动）"
           echo "  > 刷机前需备份原厂 bosa / ri 分区，并在 PON 页面恢复板级身份数据，否则光口无法注册。"
           echo ""
-          echo "#### USB 网卡驱动（RNDIS / NCM / ECM / MBIM）"
-          echo "- kmod-usb-net-rndis（RNDIS）"
-          echo "- kmod-usb-net-cdc-ether（ECM）"
-          echo "- kmod-usb-net-cdc-ncm（NCM）"
-          echo "- kmod-usb-net-cdc-mbim（MBIM）"
-          echo "- kmod-usb-net-rtl8152（RTL8152 / RTL8153 千兆）"
+          echo "#### USB 网卡驱动"
+          echo ""
+          grep -hoE 'kmod-usb-net-[a-zA-Z0-9_-]+' meta/*.manifest 2>/dev/null | sort -u | sed 's/^/- /'
           echo ""
           echo "#### 无线网卡驱动"
-          echo "- kmod-mt7921u（MT7921 WiFi6 USB）"
-          echo "- kmod-rtw88-8822cu（RTL8822CU）"
-          echo "- kmod-rtw88-8821cu（RTL8821CU）"
-          echo "- kmod-rtw88-8812au（RTL8812AU）"
-          echo "- kmod-rtw88-8814au（RTL8814AU）"
+          echo ""
+          grep -hoE 'kmod-[a-zA-Z0-9_-]+' meta/*.manifest 2>/dev/null | sort -u | grep -vE '^kmod-usb-net-' | grep -E 'wifi|wlan|80211|rtw8|rtw9|rtl(81|82|87|88)[0-9x]{2}|rtl8xxxu|mt(760[13]|7615|7663|76x|791|792|798|799)|aic8800|rsi91x|ath(5k|6kl|9k|10k|11k|12k)|^kmod-ath($|-)|iwl|brcm|b43|bcma|mwifiex|wl1[28]|wlcore|mwl|libertas|wilc|zd1211|r8188|rt2500|rt2800|rt61|rt73|p54|prism|carl9170|ar5523|8192|8188|8821|8812|8822|8723' | grep -vE '(-common|-firmware(-.*)?|-core|-connac|-lib|-mmio|-btusb)$|^kmod-(cfg80211|mac80211|lib80211|mac80211-hwsim|rtlwifi(-.*)?|brcmutil|bcma|rtw8[89]|rtw8[89]-(usb|pci|sdio)|mt792x-usb|mt76x02-usb|mt7663-usb-sdio|ath)$|^kmod-rt2x00-' | sed 's/^/- /'
           echo ""
           echo "</details>"
           echo ""
@@ -320,6 +312,20 @@ jobs:
         cat file_list.txt
         test -s file_list.txt || { echo "::error::No firmware files found"; exit 1; }
 
+    - name: Drop stale release with same tag
+      if: steps.tag.outputs.status == 'success'
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        TAG="${{ steps.tag.outputs.release_tag }}"
+        if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          echo "已删除同名旧 Release: $TAG"
+        else
+          echo "无同名旧 Release，跳过"
+        fi
+
     - name: Upload firmware to release
       if: env.UPLOAD_RELEASE == 'true' && steps.tag.outputs.status == 'success'
       uses: ncipollo/release-action@main
@@ -327,6 +333,7 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         tag: ${{ steps.tag.outputs.release_tag }}
+        commit: ${{ github.ref_name }}
         name: ${{ steps.tag.outputs.release_name }}
         bodyFile: release.txt
         artifacts: firmware/*/*
@@ -335,31 +342,55 @@ jobs:
         draft: false
         prerelease: false
 
-    - name: Delete old workflow runs via GitHub API
-      if: always()
+    - name: Cleanup old releases (keep current only)
+      if: success()
+      continue-on-error: true
       env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        RETAIN_DAYS: 2
-        KEEP_MINIMUM_RUNS: 2
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        SELF_TAG: ${{ steps.tag.outputs.release_tag }}
       run: |
-        RUNS=$(curl -s -H "Authorization: token $GITHUB_TOKEN" \
-          "https://api.github.com/repos/${{ github.repository }}/actions/runs?per_page=100")
-        CUTOFF=$(date -d "-${RETAIN_DAYS} days" +%s)
-        DEL_IDS=$(echo "$RUNS" | jq -r --arg cutoff "$CUTOFF" --argjson keep "$KEEP_MINIMUM_RUNS" '
-          [.workflow_runs[]
-            | select((now - (.created_at | fromdateiso8601)) > ($cutoff | tonumber))
-            | {id, created_at}
-          ]
-          | sort_by(.created_at)
-          | .[:-$keep]
-          | .[].id
-        ')
-        if [[ -z "$DEL_IDS" ]]; then
-          echo "No old runs to delete."
-        else
-          echo "$DEL_IDS" | while read run_id; do
-            echo "Deleting run $run_id"
-            curl -X DELETE -H "Authorization: token $GITHUB_TOKEN" \
-              "https://api.github.com/repos/${{ github.repository }}/actions/runs/$run_id"
-          done
+        R="$GITHUB_REPOSITORY"
+        OK=$(gh api "repos/$R/releases/tags/$SELF_TAG" \
+          --jq '[.assets[]|select(.size>0)]|length' 2>/dev/null || echo 0)
+        if [ -z "$SELF_TAG" ] || [ "${OK:-0}" = "0" ]; then
+          echo "::warning::本次未产出有效固件(tag=${SELF_TAG:-none})，跳过清理，历史 Release 一律保留"
+          exit 0
         fi
+        echo "本次 Release 有效: $SELF_TAG，仅清理本项目 XG-040G-* 旧 Release"
+
+        gh api "repos/$R/releases?per_page=100" --paginate --jq '.[].tag_name' \
+        | grep -E '^XG-040G-' \
+        | grep -v -x -F "$SELF_TAG" \
+        | while read -r tag; do
+            [ -n "$tag" ] || continue
+            if gh release delete "$tag" --repo "$R" --yes --cleanup-tag; then
+              echo "Deleted release + tag: $tag"
+            else
+              echo "::warning::release $tag delete failed"
+            fi
+          done
+
+        comm -23 \
+          <(gh api "repos/$R/git/refs/tags" --paginate \
+              --jq '.[].ref|sub("^refs/tags/";"")' | grep -E '^XG-040G-' | sort -u) \
+          <(gh api "repos/$R/releases?per_page=100" --paginate --jq '.[].tag_name' | sort -u) |
+        while read -r tag; do
+          [ -n "$tag" ] || continue
+          gh api -X DELETE "repos/$R/git/refs/tags/$tag" >/dev/null 2>&1 \
+            && echo "Deleted orphan tag: $tag"
+        done
+
+    - name: Cleanup old workflow runs
+      if: success()
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        WF="${GITHUB_WORKFLOW_REF%%@*}"; WF="${WF##*/}"
+        gh run list -w "$WF" --status=completed --limit=1000 \
+          --json databaseId --jq ".[].databaseId | select(. != $GITHUB_RUN_ID)" |
+        while read -r id; do
+          gh run delete "$id" >/dev/null 2>&1 \
+            && echo "Deleted run $id" \
+            || echo "::warning::run $id delete failed"
+        done
