@@ -1,0 +1,42 @@
+JZ03V20 板级编译改动文件清单
+
+本分支相对 main 的改动共 38 个文件，具体如下：
+
+1. .github/workflows/Build_imm_8916.yml
+2. config/jz02v10.config
+3. scripts/msm89xx/target/linux/msm89xx/image/msm8916.mk
+4. scripts/msm89xx/package/firmware/jz03v20/Makefile
+5. scripts/msm89xx/package/firmware/jz03v20/files/modem/mba.mbn
+6. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b00
+7. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b01
+8. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b02
+9. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b03
+10. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b04
+11. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b05
+12. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b06
+13. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b07
+14. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b10
+15. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b12
+16. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b13
+17. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b15
+18. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b16
+19. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b17
+20. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b18
+21. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b19
+22. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b20
+23. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b21
+24. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b24
+25. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b25
+26. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b26
+27. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.b27
+28. scripts/msm89xx/package/firmware/jz03v20/files/modem/modem.mdt
+29. scripts/msm89xx/package/firmware/jz03v20/files/nv/WCNSS_qcom_wlan_nv.bin
+30. scripts/msm89xx/package/firmware/jz03v20/files/wcnss/wcnss.b00
+31. scripts/msm89xx/package/firmware/jz03v20/files/wcnss/wcnss.b01
+32. scripts/msm89xx/package/firmware/jz03v20/files/wcnss/wcnss.b02
+33. scripts/msm89xx/package/firmware/jz03v20/files/wcnss/wcnss.b04
+34. scripts/msm89xx/package/firmware/jz03v20/files/wcnss/wcnss.b06
+35. scripts/msm89xx/package/firmware/jz03v20/files/wcnss/wcnss.b09
+36. scripts/msm89xx/package/firmware/jz03v20/files/wcnss/wcnss.b10
+37. scripts/msm89xx/package/firmware/jz03v20/files/wcnss/wcnss.b11
+38. scripts/msm89xx/package/firmware/jz03v20/files/wcnss/wcnss.mdt
